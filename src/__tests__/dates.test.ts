@@ -1,4 +1,13 @@
-import { localDayIndex, localTzOffsetMs, completedDays, groupByDay } from '../dates';
+import {
+  localDayIndex,
+  localDayIndexToDate,
+  localTzOffsetMs,
+  completedDays,
+  groupByDay,
+  monthRange,
+  prevMonthRange,
+  last3MonthsRange,
+} from '../dates';
 import type { TransactionRow } from '../db';
 
 describe('localDayIndex / localTzOffsetMs', () => {
@@ -71,5 +80,54 @@ describe('completedDays', () => {
     const result = completedDays({ from: monthStart.getTime(), to: monthEnd.getTime() });
     // Completed days = however many full days have elapsed before today.
     expect(result).toBe(now.getDate() - 1);
+  });
+});
+
+describe('month range helpers', () => {
+  it('monthRange covers the 1st 00:00 to the last day 23:59:59.999', () => {
+    const range = monthRange(new Date(2026, 1, 14, 9, 30));
+
+    expect(range.from).toBe(new Date(2026, 1, 1).getTime());
+    expect(range.to).toBe(new Date(2026, 1, 28, 23, 59, 59, 999).getTime());
+  });
+
+  it('monthRange handles a leap-year February', () => {
+    const range = monthRange(new Date(2028, 1, 3));
+
+    expect(range.to).toBe(new Date(2028, 1, 29, 23, 59, 59, 999).getTime());
+  });
+
+  it('prevMonthRange rolls back across a year boundary', () => {
+    const range = prevMonthRange(new Date(2026, 0, 10));
+
+    expect(range.from).toBe(new Date(2025, 11, 1).getTime());
+    expect(range.to).toBe(new Date(2025, 11, 31, 23, 59, 59, 999).getTime());
+  });
+
+  it('prevMonthRange ends exactly 1ms before monthRange starts', () => {
+    const ref = new Date(2026, 6, 20);
+
+    expect(prevMonthRange(ref).to + 1).toBe(monthRange(ref).from);
+  });
+
+  it('last3MonthsRange spans two full previous months plus the current one', () => {
+    const range = last3MonthsRange(new Date(2026, 1, 14));
+
+    expect(range.from).toBe(new Date(2025, 11, 1).getTime());
+    expect(range.to).toBe(monthRange(new Date(2026, 1, 14)).to);
+  });
+});
+
+describe('localDayIndexToDate', () => {
+  it('is the inverse of localDayIndex and lands on local midnight', () => {
+    // Uses today so the device's current UTC offset applies (no DST drift).
+    const afternoon = new Date();
+    afternoon.setHours(15, 45, 0, 0);
+    const midnight = new Date(afternoon);
+    midnight.setHours(0, 0, 0, 0);
+
+    const back = localDayIndexToDate(localDayIndex(afternoon.getTime()));
+
+    expect(back.getTime()).toBe(midnight.getTime());
   });
 });

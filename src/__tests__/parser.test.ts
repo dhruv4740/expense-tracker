@@ -282,3 +282,58 @@ describe('parseTransaction', () => {
     expect(result!.merchant!.toUpperCase()).toContain('SWIGGY');
   });
 });
+
+describe('parseTransaction — balance and extra negative guards', () => {
+  it('extracts the available balance with Indian comma grouping', () => {
+    const body =
+      'Rs.499.00 debited from your HDFC Bank account ending 1234 at SWIGGY on 27-Jun-26. Avl Bal: Rs.1,25,000.50';
+    const result = parseTransaction('HDFCBK', body, 1719500000000);
+
+    expect(result).not.toBeNull();
+    expect(result!.balance).toBe(125000.5);
+  });
+
+  it('extracts an "Available Balance" written with INR', () => {
+    const body = 'INR 300.00 spent at DMART using card XX9012. Available Balance: INR 8000';
+    const result = parseTransaction('ICICIB', body, 1719500000000);
+
+    expect(result).not.toBeNull();
+    expect(result!.amount).toBe(300);
+    expect(result!.balance).toBe(8000);
+  });
+
+  it('omits balance entirely when the message has none', () => {
+    const result = parseTransaction('HDFCBK', 'Rs.100 debited at Cafe Coffee Day.', 1719500000000);
+
+    expect(result).not.toBeNull();
+    expect('balance' in result!).toBe(false);
+  });
+
+  it('reads the user account hint from "a/c ending in 9012"', () => {
+    const body = 'Rs.450 debited from a/c ending in 9012 at DOMINOS.';
+    const result = parseTransaction('SBIBNK', body, 1719500000000);
+
+    expect(result).not.toBeNull();
+    expect(result!.account).toBe('9012');
+  });
+
+  it('returns null for an e-mandate registration notice', () => {
+    const body = 'E-mandate for Rs.999 has been set up on your card for NETFLIX. It will be charged monthly.';
+    expect(parseTransaction('HDFCBK', body, 1719500000000)).toBeNull();
+  });
+
+  it('returns null for an autopay registration notice', () => {
+    const body = 'UPI AutoPay of Rs.149 registered successfully for SPOTIFY. Amount will be debited monthly.';
+    expect(parseTransaction('HDFCBK', body, 1719500000000)).toBeNull();
+  });
+
+  it('returns null for a UPI money request', () => {
+    const body = 'You have received a request: friend@okicici has requested Rs.250 from you.';
+    expect(parseTransaction('com.phonepe.app', body, 1719500000000)).toBeNull();
+  });
+
+  it('returns null for a declined card payment', () => {
+    const body = 'Your payment of Rs.1500 at AMAZON was declined. No amount has been debited.';
+    expect(parseTransaction('HDFCBK', body, 1719500000000)).toBeNull();
+  });
+});
