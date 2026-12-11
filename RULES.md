@@ -185,6 +185,8 @@ Build command: `cd android && ./gradlew assembleRelease` → `android/app/build/
 
 Signing: both variants use the same `debug` keystore (`signingConfigs.debug`) so a new release APK can be installed with `adb install -r` (replace-in-place) without losing data. The `-r` flag is important — it preserves app data across updates.
 
+Public release APKs are built by `.github/workflows/release.yml` and signed with a separate key read from repo secrets (`RELEASE_KEYSTORE_PATH` and related env vars switch `signingConfigs.release` on). Local builds never set those variables, so the phone build keeps the debug key. An APK signed with the release key cannot be installed over the debug-signed install with `adb install -r` (signature mismatch), so keep using the local build for the phone.
+
 `minifyEnabled` is currently **false** (`enableProguardInReleaseBuilds=false`) → no R8 stripping risk for the Kotlin native modules.
 
 ---
