@@ -1,0 +1,6 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- The app has no network code; INTERNET is only needed for Metro in debug builds.
+         Removed from the release APK only (debug and other variants keep it from the main manifest). -->
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+</manifest>
