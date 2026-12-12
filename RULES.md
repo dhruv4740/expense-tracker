@@ -72,6 +72,10 @@ Single source of truth so Agents A and B can build independently.
   bank SMS by chatty days, and less sensitive data sitting in SharedPreferences. No allowlist
   prefs read on this path on purpose (sender IDs vary too much to allowlist, and reading prefs
   would add I/O to a path that must stay minimal).
+- SMS spoofing guard (`sync.ts`, `isPersonalNumberSender`): an SMS whose sender is a plain phone
+  number (10+ digits) is dropped at processing time: no transaction and no balance update. Indian
+  banks send from alphanumeric DLT headers (`VM-HDFCBK`), so such a text is someone else typing a
+  fake "debited ... Avl Bal" message. Done in JS, not in the receiver, so the receiver stays minimal.
 - Notification allowlist has three states, not two: key **absent** → `DEFAULT_ALLOWLIST`; key
   present but an **empty array** (`"[]"`) → capture is intentionally OFF (no fallback to
   defaults) — this is how unchecking every app in Settings actually disables capture; key

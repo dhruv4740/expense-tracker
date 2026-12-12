@@ -55,6 +55,19 @@ export function refreshSyncCaches(): void {
 // ─── Core processing ──────────────────────────────────────────────────────────
 
 /**
+ * True when an SMS sender is an ordinary phone number (10+ digits, optional +, spaces or dashes), not a
+ * bank header. Indian banks must send transaction SMS from registered alphanumeric DLT headers
+ * (e.g. "VM-HDFCBK", "JD-ICICIT"), so a text from a phone number claiming "Rs.1 debited ... Avl Bal Rs.99999"
+ * is someone else typing it. Such SMS are ignored: no transaction, no balance update. Short numeric codes
+ * (up to 9 digits) are still accepted.
+ */
+export function isPersonalNumberSender(sender: string): boolean {
+  const s = (sender || '').trim();
+  if (!/^\+?[\d\s-]+$/.test(s)) return false;
+  return s.replace(/\D/g, '').length >= 10;
+}
+
+/**
  * Parse one raw event, classify it, and insert it if it is a new transaction.
  * Handles expense, income, and self-transfer types — nothing is discarded by
  * type at this layer; the DB / UI layer decides what to surface.
@@ -64,6 +77,10 @@ export function refreshSyncCaches(): void {
 function processOne(e: RawEvent): boolean {
   const sender = e.sender || e.pkg || '';
   if (!e.body) {
+    return false;
+  }
+  // Spoofing guard: anyone can text "Rs.1 debited ... Avl Bal Rs.99999" from a normal phone number.
+  if (e.kind === 'sms' && isPersonalNumberSender(sender)) {
     return false;
   }
 
