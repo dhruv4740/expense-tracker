@@ -77,8 +77,17 @@ jobs:
       - name: Decode keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_STORE_PASSWORD: ${{ secrets.KEYSTORE_STORE_PASSWORD }}
         run: |
-          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.keystore"
+          # Accept a value pasted with Windows line endings or made by
+          # `certutil -encode` (BEGIN/END header lines): keep only the base64 body.
+          printf '%s\n' "$KEYSTORE_BASE64" | grep -v -- '-----' | tr -d ' \t\r\n' | base64 --decode > "$RUNNER_TEMP/release.keystore"
+          if [ ! -s "$RUNNER_TEMP/release.keystore" ]; then
+            echo "::error::KEYSTORE_BASE64 did not decode to a keystore"
+            exit 1
+          fi
+          # Fail here, with a clear message, if the store password is wrong.
+          keytool -list -keystore "$RUNNER_TEMP/release.keystore" -storepass "$KEYSTORE_STORE_PASSWORD" > /dev/null
           echo "RELEASE_KEYSTORE_PATH=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
 
       - name: Build release APK
