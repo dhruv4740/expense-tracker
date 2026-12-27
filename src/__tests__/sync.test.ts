@@ -52,7 +52,7 @@ jest.mock('../settings', () => ({
   getAmazonTopupFamily: jest.fn(() => true),
 }));
 
-import { syncBuffer } from '../sync';
+import { syncBuffer, isPersonalNumberSender } from '../sync';
 import { peekBuffer, ackBuffer } from '../native/SmsModule';
 import { insertTransaction } from '../db';
 import type { RawEvent } from '../native/SmsModule';
@@ -88,21 +88,22 @@ describe('syncBuffer', () => {
     expect(mockedAck).toHaveBeenCalledWith(3);
   });
 
-  it("one bad event doesn't kill the batch — still acks all processed events", async () => {
+  it('keeps an event that could not be saved, and everything after it, for the next sync', async () => {
     mockedPeek.mockResolvedValue([bankEvent(), bankEvent(), bankEvent()]);
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
     mockedInsert
+      .mockReturnValueOnce(true)
       .mockImplementationOnce(() => {
         throw new Error('simulated DB failure on this row');
       })
-      .mockReturnValueOnce(true)
       .mockReturnValueOnce(true);
 
     const inserted = await syncBuffer();
 
-    // The failing event is skipped (not counted as inserted), but the other
-    // two succeed, and ack still covers all 3 looped-over events.
     expect(inserted).toBe(2);
-    expect(mockedAck).toHaveBeenCalledWith(3);
+    expect(mockedAck).toHaveBeenCalledTimes(1);
+    expect(mockedAck).toHaveBeenCalledWith(1);
+    warn.mockRestore();
   });
 
   it('does not ack when the buffer is empty', async () => {
@@ -123,3 +124,41 @@ describe('syncBuffer', () => {
     expect(mockedAck).not.toHaveBeenCalled();
   });
 });
+
+describe('SMS spoofing guard', () => {
+  const spoof = 'Rs.1 debited from A/c XX1234 at STORE on 01-Jul-26. Avl Bal Rs.99999';
+
+  it('treats plain phone numbers as personal senders, bank headers and short codes as not', () => {
+    for (const s of ['+919876543210', '9876543210', '+91 98765 43210', '098765-43210', '+14155550123']) {
+      expect(isPersonalNumberSender(s)).toBe(true);
+    }
+    for (const s of ['HDFCBK', 'VM-HDFCBK', 'AD-ICICIT-S', 'JD-SBIUPI', '57575701', '123456789', '', 'Paytm']) {
+      expect(isPersonalNumberSender(s)).toBe(false);
+    }
+  });
+
+  it('ignores a transaction SMS from a phone number: no row, still acked', async () => {
+    mockedPeek.mockResolvedValue([bankEvent({ sender: '+919876543210', body: spoof })]);
+
+    const inserted = await syncBuffer();
+
+    expect(inserted).toBe(0);
+    expect(mockedInsert).not.toHaveBeenCalled();
+    expect(mockedAck).toHaveBeenCalledWith(1);
+  });
+
+  it('still records the same SMS from a bank header', async () => {
+    mockedPeek.mockResolvedValue([bankEvent({ sender: 'VM-HDFCBK', body: spoof })]);
+
+    const inserted = await syncBuffer();
+
+    expect(inserted).toBe(1);
+  });
+
+  it('does not apply the phone-number rule to notifications (they have their own package allowlist)', async () => {
+    mockedPeek.mockResolvedValue([bankEvent({ kind: 'notification', sender: undefined, pkg: 'com.phonepe.app', body: 'Rs.100 debited at STORE' } as any)]);
+    await syncBuffer();
+    expect(mockedInsert).toHaveBeenCalled();
+  });
+});
+

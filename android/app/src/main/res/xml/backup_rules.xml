@@ -1,10 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  android:allowBackup is "false" in AndroidManifest.xml — this app is fully local
-  and financial data (transactions, raw SMS text) must never leave the device via
-  Google's cloud backup. This file is inert while allowBackup=false, but is kept
-  empty (rather than deleted) so a future accidental allowBackup=true doesn't
-  silently re-include the database.
+  Android 11 and lower (android:fullBackupContent). allowBackup is "false", so this is inert, but an
+  empty <full-backup-content> would mean "back up everything" if allowBackup were ever turned on, so
+  every domain is excluded explicitly. Android 12+ uses data_extraction_rules.xml.
 -->
 <full-backup-content>
+    <exclude domain="root" />
+    <exclude domain="file" />
+    <exclude domain="database" />
+    <exclude domain="sharedpref" />
+    <exclude domain="external" />
 </full-backup-content>

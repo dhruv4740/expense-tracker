@@ -38,7 +38,15 @@ function csvField(value: string | number | null | undefined): string {
   if (value == null) {
     return '';
   }
-  const s = String(value);
+  let s = String(value);
+  // Formula injection guard (OWASP "CSV injection"): merchant, note and raw_text come from SMS
+  // and notification text that anyone can send. A cell starting with = + - @ (or a tab/CR that
+  // a spreadsheet strips first) would run as a formula in Excel/Sheets, e.g. a HYPERLINK or an
+  // IMPORTXML that sends other cells to an outside server. Prefix such text with a quote so it
+  // shows as plain text. Numbers (amount, id) are never touched.
+  if (typeof value === 'string' && /^[=+\-@\t\r]/.test(s)) {
+    s = "'" + s;
+  }
   if (s.includes(',') || s.includes('"') || s.includes('\n') || s.includes('\r')) {
     return '"' + s.replace(/"/g, '""') + '"';
   }

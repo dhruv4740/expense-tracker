@@ -71,6 +71,31 @@ describe('buildCsv', () => {
     expect(csv).toContain('"line one\nline two"');
   });
 
+  it('neutralises spreadsheet formulas in text taken from SMS (CSV injection)', () => {
+    const csv = buildCsv([
+      row({
+        merchant: '=HYPERLINK("http://evil.example","x")',
+        counterparty: '@SUM(1+1)',
+        source: '+919876543210',
+        note: '-2+3',
+        raw_text: '\t=1+1',
+      }),
+    ]);
+    const line = csv.split('\r\n')[1];
+
+    expect(line).toContain('"\'=HYPERLINK(""http://evil.example"",""x"")"');
+    expect(line).toContain(",'@SUM(1+1),");
+    expect(line).toContain(",'+919876543210,");
+    expect(line).toContain(",'-2+3,");
+    expect(line).toContain("'\t=1+1");
+    expect(line).not.toMatch(/,=|,\+|,-|,@/);
+  });
+
+  it('leaves numbers and ordinary text unchanged by the formula guard', () => {
+    const line = buildCsv([row({ amount: 250, merchant: 'SWIGGY' })]).split('\r\n')[1];
+    expect(line).toBe('1,2026-07-12,250,expense,Food,SWIGGY,,HDFCBK,,Rs.250 debited at SWIGGY');
+  });
+
   it('returns only the header for an empty list', () => {
     expect(buildCsv([])).toBe(
       'id,timestamp,amount,type,category,merchant,counterparty,source,note,raw_text\r\n',

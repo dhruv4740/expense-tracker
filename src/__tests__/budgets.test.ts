@@ -21,6 +21,8 @@ function summary(overrides: Partial<Summary> = {}): Summary {
     received: 0,
     net: 0,
     invested: 0,
+    fromFamily: 0,
+    earned: 0,
     transferred: 0,
     byCategory: [],
     byDay: [],
