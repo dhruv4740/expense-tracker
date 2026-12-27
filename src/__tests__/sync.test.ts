@@ -20,11 +20,36 @@ jest.mock('../native/NotificationModule', () => ({
 jest.mock('../db', () => ({
   insertTransaction: jest.fn(() => true),
   getAllMerchantRules: jest.fn(() => ({})),
-  setAccountBalance: jest.fn(),
+}));
+
+jest.mock('../transferSync', () => ({
+  snapshotMaxId: jest.fn(() => 0),
+  runTransferPairing: jest.fn(() => 0),
+}));
+
+jest.mock('../cancelSync', () => ({
+  runCancelOut: jest.fn(() => 0),
+}));
+
+jest.mock('../refundSync', () => ({
+  runRefundLinking: jest.fn(() => 0),
+}));
+
+jest.mock('../upcomingStore', () => ({
+  recordNotice: jest.fn(),
+}));
+
+jest.mock('../ipoStore', () => ({
+  getIpoIssuers: jest.fn(() => []),
+  recordIpoEvent: jest.fn(),
+  reconcileIpoDebits: jest.fn(() => 0),
 }));
 
 jest.mock('../settings', () => ({
   getIdentity: jest.fn(() => ({ name: '', phones: [], upiHandles: [], accountLast4: [] })),
+  getFamilyMembers: jest.fn(() => []),
+  getFriends: jest.fn(() => []),
+  getAmazonTopupFamily: jest.fn(() => true),
 }));
 
 import { syncBuffer } from '../sync';
