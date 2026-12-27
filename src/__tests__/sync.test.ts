@@ -106,6 +106,28 @@ describe('syncBuffer', () => {
     warn.mockRestore();
   });
 
+  it('overlapping drains never drop an event that was not saved', async () => {
+    // A native buffer that behaves like the real one: ack removes the first N.
+    let buffer = [bankEvent({ body: 'Rs.100 debited at A on 01-Jul-26.' }), bankEvent({ body: 'Rs.200 debited at B on 01-Jul-26.' })];
+    mockedPeek.mockImplementation(async () => [...buffer]);
+    mockedAck.mockImplementation(async (n: number) => {
+      buffer = buffer.slice(n);
+    });
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    mockedInsert.mockImplementation((row: { amount: number }) => {
+      if (row.amount === 200) {
+        throw new Error('disk full');
+      }
+      return true;
+    });
+
+    await Promise.all([syncBuffer(), syncBuffer()]);
+
+    expect(buffer).toHaveLength(1);
+    expect(buffer[0].body).toContain('Rs.200');
+    warn.mockRestore();
+  });
+
   it('does not ack when the buffer is empty', async () => {
     mockedPeek.mockResolvedValue([]);
 

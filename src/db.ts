@@ -156,9 +156,22 @@ function getUserVersion(conn: DB): number {
 /**
  * Linear migrations gated by PRAGMA user_version so existing installs (which
  * hold live data) are ALTERed in place rather than recreated. Each step is
- * idempotent and bumps the version exactly once.
+ * idempotent and bumps the version exactly once. All steps run in one SQLite
+ * transaction: an interrupted upgrade rolls back whole, instead of leaving a
+ * column added but the version not bumped (which would fail on every start).
  */
 function migrate(conn: DB): void {
+  conn.executeSync('BEGIN IMMEDIATE;');
+  try {
+    runMigrations(conn);
+    conn.executeSync('COMMIT;');
+  } catch (err) {
+    conn.executeSync('ROLLBACK;');
+    throw err;
+  }
+}
+
+function runMigrations(conn: DB): void {
   let version = getUserVersion(conn);
 
   // v0 → v1: base schema (matches what shipped before migrations existed).
@@ -280,9 +293,10 @@ export function initDb(): void {
     return; // idempotent
   }
 
-  db = open({ name: 'expenses.db' });
-  db.executeSync('PRAGMA journal_mode=WAL;');
-  migrate(db);
+  const conn = open({ name: 'expenses.db' });
+  conn.executeSync('PRAGMA journal_mode=WAL;');
+  migrate(conn);
+  db = conn; // only once the schema is complete, so a failed upgrade is retried
 }
 
 // ─── transactions: write ──────────────────────────────────────────────────────

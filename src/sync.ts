@@ -229,9 +229,20 @@ function processLive(e: RawEvent): boolean {
  * that event and the ones after it stay buffered and are tried again next time
  * (rows already saved are ignored then, because inserts are idempotent).
  *
+ * Runs one at a time: the buffer is acked by COUNT, so two overlapping drains (app open and return to
+ * foreground) would ack the same events twice and drop later ones that were never saved.
+ *
  * @returns Number of new rows inserted.
  */
-export async function syncBuffer(): Promise<number> {
+export function syncBuffer(): Promise<number> {
+  const run = lastDrain.then(drainBuffer, drainBuffer);
+  lastDrain = run;
+  return run;
+}
+
+let lastDrain: Promise<unknown> = Promise.resolve();
+
+async function drainBuffer(): Promise<number> {
   // Always refresh caches at the top of a drain cycle.
   refreshSyncCaches();
 
