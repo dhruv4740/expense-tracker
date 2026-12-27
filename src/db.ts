@@ -1085,54 +1085,6 @@ export function setSetting(key: string, value: string): void {
   );
 }
 
-// ─── Recurring detection ──────────────────────────────────────────────────────
-
-export interface RecurringEntry {
-  merchant: string;
-  amount: number;
-  count: number;
-  avgIntervalDays: number;
-  lastSeen: number;
-}
-
-/**
- * Detect likely recurring charges in a range.
- * A merchant qualifies when it has ≥ minOccurrences expense rows with amounts
- * within ±5% of each other. Interval is estimated from first/last occurrence.
- * All aggregation happens in SQL; only the tiny result set enters JS.
- */
-export function getRecurring(range: Range, minOccurrences = 2): RecurringEntry[] {
-  const conn = requireDb();
-  const res = conn.executeSync(
-    `SELECT
-        COALESCE(merchant, counterparty, source, 'Unknown') AS merchant,
-        ROUND(AVG(amount), 2) AS avg_amount,
-        COUNT(*) AS cnt,
-        MIN(timestamp) AS first_ts,
-        MAX(timestamp) AS last_ts
-       FROM transactions
-      WHERE type = 'expense'
-        AND timestamp BETWEEN ? AND ?
-      GROUP BY COALESCE(merchant, counterparty, source, 'Unknown')
-      HAVING COUNT(*) >= ?
-      ORDER BY cnt DESC`,
-    [range.from, range.to, minOccurrences],
-  );
-  return (res.rows ?? []).map(row => {
-    const cnt = Number(row.cnt ?? 0);
-    const firstTs = Number(row.first_ts ?? 0);
-    const lastTs = Number(row.last_ts ?? 0);
-    const spanDays = cnt > 1 ? (lastTs - firstTs) / 86_400_000 : 0;
-    return {
-      merchant: String(row.merchant ?? 'Unknown'),
-      amount: Number(row.avg_amount ?? 0),
-      count: cnt,
-      avgIntervalDays: cnt > 1 ? Math.round(spanDays / (cnt - 1)) : 0,
-      lastSeen: lastTs,
-    };
-  });
-}
-
 /** Count transactions with category='Other' (the uncategorized review queue) within `range`. */
 export function getUncategorizedCount(range: Range): number {
   const conn = requireDb();

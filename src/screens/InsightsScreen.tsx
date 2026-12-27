@@ -19,9 +19,10 @@ import { useFocusEffect } from '@react-navigation/native';
 import {
   getSummary,
   getTopMerchants,
-  getRecurring,
 } from '../db';
-import type { Summary, RecurringEntry } from '../db';
+import type { Summary } from '../db';
+import { loadRecurring } from '../upcomingStore';
+import type { RecurringPayment } from '../upcoming';
 import { CATEGORY_META, CATEGORIES, GROUP_META, GROUPS, groupOf } from '../categories';
 import type { Category, CategoryGroup } from '../categories';
 import { DATA_CHANGED } from '../sync';
@@ -72,7 +73,7 @@ interface InsightData {
   summary: Summary;
   topMerchants: { merchant: string; total: number; count: number }[];
   frequent: { merchant: string; total: number; count: number }[];
-  recurring: RecurringEntry[];
+  recurring: RecurringPayment[];
 }
 
 function loadData(rangeKey: RangeKey): InsightData {
@@ -83,9 +84,8 @@ function loadData(rangeKey: RangeKey): InsightData {
   // Frequent merchants: >=3 transactions in range (derived from topMerchants data)
   const frequent = topMerchants.filter(m => m.count >= 3);
 
-  // Recurring: use last-3-months range for better detection regardless of current selector
-  const recurringRange = rangeKey === '3months' ? range : getRange('3months');
-  const recurring = getRecurring(recurringRange, 2);
+  // Same detector as the "Coming up" card: looks at 6 months whatever range is selected.
+  const recurring = loadRecurring();
 
   return { summary, topMerchants: topMerchants.slice(0, 5), frequent, recurring };
 }
@@ -398,10 +398,10 @@ export default function InsightsScreen() {
                 </Text>
                 <View style={styles.merchantRight}>
                   <Text style={styles.merchantCount}>
-                    {r.count}× · ~{r.avgIntervalDays}d
+                    {r.occurrences}× · {r.cadence}
                   </Text>
                   <AmountText
-                    amount={r.amount}
+                    amount={r.latest}
                     type="expense"
                     size={theme.font.size.sm}
                   />

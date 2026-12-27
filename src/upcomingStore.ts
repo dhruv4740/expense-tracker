@@ -7,7 +7,7 @@
 import { queryTransactions } from './db';
 import { getJSON, setJSON } from './settings';
 import { buildUpcoming, detectRecurring, noticeKey, startOfDay } from './upcoming';
-import type { MandateNotice, UpcomingItem } from './upcoming';
+import type { MandateNotice, RecurringPayment, UpcomingItem } from './upcoming';
 
 const NOTICES_KEY = 'upcoming_notices';
 const HISTORY_DAYS = 180;
@@ -27,12 +27,21 @@ export function recordNotice(n: MandateNotice, now: number = Date.now()): void {
   setJSON(NOTICES_KEY, all.slice(-100));
 }
 
-/** Upcoming payments from today until `until` (notices + recurring history). */
-export function loadUpcoming(until: number, now: number = Date.now()): UpcomingItem[] {
-  const rows = queryTransactions({
+function expenseHistory(now: number) {
+  return queryTransactions({
     types: ['expense'],
     from: now - HISTORY_DAYS * DAY,
     to: now + DAY,
   });
+}
+
+/** Weekly / monthly payments with steady amounts, largest first. */
+export function loadRecurring(now: number = Date.now()): RecurringPayment[] {
+  return detectRecurring(expenseHistory(now), now).sort((a, b) => b.latest - a.latest);
+}
+
+/** Upcoming payments from today until `until` (notices + recurring history). */
+export function loadUpcoming(until: number, now: number = Date.now()): UpcomingItem[] {
+  const rows = expenseHistory(now);
   return buildUpcoming(getNotices(now), detectRecurring(rows, now), rows, now, until);
 }
